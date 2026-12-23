@@ -1,5 +1,9 @@
 # Zachary Panel — 分布式多引擎网络流量中转与专线管理面板
 
+[![CI](https://github.com/huge1225/zachary-panel/actions/workflows/ci.yml/badge.svg)](https://github.com/huge1225/zachary-panel/actions/workflows/ci.yml)
+[![Release](https://github.com/huge1225/zachary-panel/actions/workflows/release.yml/badge.svg)](https://github.com/huge1225/zachary-panel/actions/workflows/release.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+
 采用 **Master-Agent (主控 + 被控)** 架构开发的企业级端口转发与加密隧道中转面板，结合 **三级权限模型（角色权限组 -> 订阅套餐 -> 用户授权）**，支持在控制台**按节点或按单条规则动态切换四大底层转发引擎**：
 
 - **`native` (内置自研多跳与聚合底座)**：纯 Go 零外部依赖高性能 TCP/UDP 转发，原生支持 **3+ 跳链式转发**、**多出口池分流**、**Mux 长连接复用池**、**Bonding 单流多通道带宽聚合**、**零解密 TLS SNI / HTTP Host 共享端口路由**、**PROXY Protocol v1/v2 真实源 IP 透传**、**指定出站源 IP**、令牌桶限速与 `CustomTunnelWrapper` 协议扩展接口
@@ -135,6 +139,18 @@ go run ./cmd/agent -master "ws://127.0.0.1:8080/api/v1/agent/ws" -id 1 -token "<
 > 本机回环地址可直接使用 `ws://`；连接远程主控时必须使用 `wss://`（或显式加 `-allow-insecure-ws`，不推荐）。
 
 ---
+
+## 发布与版本
+
+推送 `v*` 标签（例如 `git tag v1.0.0 && git push origin v1.0.0`）会触发 **Release** 工作流，自动产出：
+
+- `nexus-agent-linux-amd64` / `nexus-agent-linux-arm64`（Agent 二进制）
+- `nexus-master-linux-amd64`（主控二进制）
+- `SHA256SUMS.txt`（校验和）
+
+在 [GitHub Releases](https://github.com/huge1225/zachary-panel/releases) 下载后，把 Agent 二进制放入主控的 `deploy/releases/`（或 `NEXUS_STATIC_DIR/releases/`），面板即可在「节点管理 → 对接」中一键安装并校验 SHA-256，无需服务器本地安装 Go。
+
+> 要求 Go **1.26+**（构建前端仍使用 Node 20+）。
 
 ## 详细文档
 
