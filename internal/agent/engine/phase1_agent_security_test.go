@@ -138,8 +138,27 @@ func TestPhase1UDPSessionCapsAndNoUnbilledFloodDrain(t *testing.T) {
 		t.Fatalf("expected 2 active UDP sessions, got %d", got)
 	}
 
-	// Drain baseline deltas from c1 and c2
-	_ = eng.CollectDeltas()
+	// Drain baseline deltas from c1 and c2. Upload billing for an accepted datagram is recorded by the
+	// per-session writer goroutine right after the upstream write, so it can land a few milliseconds after
+	// the client already received the echoed reply. Wait until both accepted datagrams are accounted for
+	// before starting the flood measurement, otherwise a late 9-byte baseline delta looks like flood billing.
+	const acceptedBytes = 2 * len("hello-udp")
+	var baselineUpload int64
+	settleDeadline := time.Now().Add(2 * time.Second)
+	for {
+		for _, d := range eng.CollectDeltas() {
+			if d.RuleID == 501 {
+				baselineUpload += d.UploadBytes
+			}
+		}
+		if baselineUpload >= int64(acceptedBytes) || time.Now().After(settleDeadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if baselineUpload != int64(acceptedBytes) {
+		t.Fatalf("expected baseline upload billing of %d bytes from the two accepted sessions, got %d", acceptedBytes, baselineUpload)
+	}
 
 	// Session 3 exceeds MaxUDPSessionsPerRule=2 (and MaxUDPSessionsPerIP=2): must be dropped AND must NOT bill upload bytes!
 	c3 := openClient()
