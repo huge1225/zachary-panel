@@ -140,3 +140,9 @@ go run ./cmd/agent -master "ws://127.0.0.1:8080/api/v1/agent/ws" -id 1 -token "<
 
 关于 **交互式一键部署向导、HTTPS 反向代理、节点 Systemd/Docker 对接、双端加密隧道创建、角色权限组/套餐/用户分配及安全防护规范**，请直接阅读：
 👉 **[DEPLOYMENT_AND_USAGE.md](./DEPLOYMENT_AND_USAGE.md)**
+
+---
+
+## License
+
+本项目采用 [MIT License](./LICENSE) 开源。
