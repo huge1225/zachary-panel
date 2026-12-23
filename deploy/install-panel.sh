@@ -361,7 +361,7 @@ setup_build_toolchain() {
   if ! command -v go >/dev/null 2>&1 && [[ -x "${HOME}/sdk/go/bin/go" ]]; then
     export PATH="${HOME}/sdk/go/bin:${PATH}"
   fi
-  command -v go >/dev/null 2>&1 || die "未检测到 Go 编译器 (go)，请先安装 Go 1.23+ 或改用 Docker 模式部署"
+  command -v go >/dev/null 2>&1 || die "未检测到 Go 编译器 (go)，请先安装 Go 1.26+ 或改用 Docker 模式部署"
 
   if [[ -z "${CC:-}" ]]; then
     if command -v gcc >/dev/null 2>&1; then
