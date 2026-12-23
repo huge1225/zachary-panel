@@ -16,9 +16,9 @@ jobs:
       matrix:
         arch: [amd64, arm64]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
@@ -30,7 +30,7 @@ jobs:
             go build -trimpath -ldflags="-s -w" \
             -o dist/nexus-agent-linux-${{ matrix.arch }} ./cmd/agent
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: agent-${{ matrix.arch }}
           path: dist/nexus-agent-linux-${{ matrix.arch }}
@@ -40,9 +40,9 @@ jobs:
     name: Build master (linux-amd64)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
@@ -54,7 +54,7 @@ jobs:
             go build -trimpath -ldflags="-s -w" \
             -o dist/nexus-master-linux-amd64 ./cmd/master
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: master-amd64
           path: dist/nexus-master-linux-amd64
@@ -65,7 +65,7 @@ jobs:
     needs: [agent, master]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: release
           merge-multiple: true
