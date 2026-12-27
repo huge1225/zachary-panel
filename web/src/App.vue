@@ -582,6 +582,7 @@ const {
                 <option value="realm">realm</option>
                 <option value="gost">gost</option>
                 <option value="nftables">nftables</option>
+                <option value="xray">xray（VLESS + REALITY 抗审查）</option>
               </select>
             </div>
           </div>
@@ -615,8 +616,15 @@ const {
                   <option value="ws">WS</option>
                   <option value="quic">QUIC</option>
                   <option value="custom">Custom</option>
+                  <option value="reality">REALITY（借壳 TLS 1.3，抗 GFW）</option>
                 </select>
               </div>
+            </div>
+
+            <div v-if="lineForm.type === 'encrypt' && lineForm.transport === 'reality'" style="margin-top: 10px; display: flex; flex-direction: column; gap: 6px;">
+              <label class="form-label">REALITY 伪装目标站点域名</label>
+              <input v-model="lineForm.reality_target" class="input" placeholder="例如 www.microsoft.com（需支持 TLS 1.3、同域、无跨域跳转）" />
+              <span style="font-size: 11.5px; color: var(--text-muted);">出口节点会真实连接该站点的 443 端口转发未认证流量；认证密钥由规则密钥自动派生，无需手填。REALITY 仅支持单出口 + TCP，不支持 Mux/Bonding/PROXY。</span>
             </div>
 
             <!-- 链式转发：有序中间跳点构建器 -->

@@ -22,20 +22,20 @@ import (
 
 // SystemConfig stores global panel settings managed by administrators.
 type SystemConfig struct {
-	ID                 uint64    `gorm:"primaryKey" json:"id"`
-	SiteName           string    `gorm:"size:128;default:'Zachary Panel'" json:"site_name"`
-	SiteLogo           string    `gorm:"size:32;default:'ZP'" json:"site_logo"`
-	Announcement       string    `gorm:"size:1024;default:''" json:"announcement"`
-	AllowRegister      bool      `gorm:"default:false" json:"allow_register"`
-	DefaultRoleGroupID uint64    `gorm:"default:1" json:"default_role_group_id"`
-	DefaultPlanID      uint64    `gorm:"default:0" json:"default_plan_id"`
-	DefaultQuotaGB     int64     `gorm:"default:10" json:"default_quota_gb"`
-	DefaultMaxRules    int       `gorm:"default:5" json:"default_max_rules"`
-	DefaultSpeedMbps   int       `gorm:"default:50" json:"default_speed_mbps"`
-	DefaultTunnels     string    `gorm:"size:512;default:'1'" json:"default_tunnels"`
-	PaymentEnabled     bool      `gorm:"default:false" json:"payment_enabled"`
-	EpayURL            string    `gorm:"size:255;default:''" json:"epay_url"`
-	EpayPID            string    `gorm:"size:64;default:''" json:"epay_pid"`
+	ID                        uint64    `gorm:"primaryKey" json:"id"`
+	SiteName                  string    `gorm:"size:128;default:'Zachary Panel'" json:"site_name"`
+	SiteLogo                  string    `gorm:"size:32;default:'ZP'" json:"site_logo"`
+	Announcement              string    `gorm:"size:1024;default:''" json:"announcement"`
+	AllowRegister             bool      `gorm:"default:false" json:"allow_register"`
+	DefaultRoleGroupID        uint64    `gorm:"default:1" json:"default_role_group_id"`
+	DefaultPlanID             uint64    `gorm:"default:0" json:"default_plan_id"`
+	DefaultQuotaGB            int64     `gorm:"default:10" json:"default_quota_gb"`
+	DefaultMaxRules           int       `gorm:"default:5" json:"default_max_rules"`
+	DefaultSpeedMbps          int       `gorm:"default:50" json:"default_speed_mbps"`
+	DefaultTunnels            string    `gorm:"size:512;default:'1'" json:"default_tunnels"`
+	PaymentEnabled            bool      `gorm:"default:false" json:"payment_enabled"`
+	EpayURL                   string    `gorm:"size:255;default:''" json:"epay_url"`
+	EpayPID                   string    `gorm:"size:64;default:''" json:"epay_pid"`
 	EpayKey                   string    `gorm:"size:128;default:''" json:"epay_key"`
 	USDTAddress               string    `gorm:"size:128;default:''" json:"usdt_address"`
 	USDTWebhookSecret         string    `gorm:"size:128;default:''" json:"usdt_webhook_secret"`
@@ -75,29 +75,29 @@ type User struct {
 	ID                        uint64     `gorm:"primaryKey" json:"id"`
 	Email                     string     `gorm:"uniqueIndex;size:191;not null" json:"email"`
 	PasswordHash              string     `gorm:"not null" json:"-"`
-	Role                      string     `gorm:"size:32;default:'user'" json:"role"`                                            // "admin" | "user"
+	Role                      string     `gorm:"size:32;default:'user'" json:"role"`                                             // "admin" | "user"
 	Status                    string     `gorm:"size:32;default:'active';index:idx_user_status_expire,priority:1" json:"status"` // "active" | "banned"
-	RoleGroupID               uint64     `gorm:"default:1;index" json:"role_group_id"`                                          // 所属角色 ID (决定可用隧道)
-	PlanID                    uint64     `gorm:"default:0;index" json:"plan_id"`                                                // 绑定套餐 ID
-	AllowedTunnels            string     `gorm:"size:512;default:''" json:"allowed_tunnels"`                                    // 逗号分隔的授权隧道 ID (随角色同步，admin 默认 "*")
+	RoleGroupID               uint64     `gorm:"default:1;index" json:"role_group_id"`                                           // 所属角色 ID (决定可用隧道)
+	PlanID                    uint64     `gorm:"default:0;index" json:"plan_id"`                                                 // 绑定套餐 ID
+	AllowedTunnels            string     `gorm:"size:512;default:''" json:"allowed_tunnels"`                                     // 逗号分隔的授权隧道 ID (随角色同步，admin 默认 "*")
 	BalanceCents              int64      `gorm:"default:0" json:"balance_cents"`
 	QuotaBytes                int64      `gorm:"default:107374182400" json:"quota_bytes"` // 总配额字节 (默认 100GB)
 	UsedBytes                 int64      `gorm:"default:0" json:"used_bytes"`             // 已用计费字节 (含倍率折算)
 	MaxRules                  int        `gorm:"default:20" json:"max_rules"`             // 最大规则数
 	SpeedMbps                 int        `gorm:"default:100" json:"speed_mbps"`           // 峰值带宽限制 Mbps
 	ExpireAt                  time.Time  `gorm:"index:idx_user_status_expire,priority:2" json:"expire_at"`
-	MonthlyReset              bool       `gorm:"default:false" json:"monthly_reset"`               // 长周期套餐是否每满 30 天自动重置已用流量
-	LastResetAt               *time.Time `json:"last_reset_at,omitempty"`                          // 最近一次流量重置时间
-	SubToken                  string     `gorm:"size:64;index" json:"sub_token"`                   // 订阅链接专属 Token (可随时重置使旧链接失效)
-	InviteCode                string     `gorm:"size:32;index" json:"invite_code"`                 // 专属推广邀请码
-	InvitedBy                 uint64     `gorm:"default:0;index" json:"invited_by"`                // 邀请人用户 ID
-	CommissionBalanceCents    int64      `gorm:"default:0" json:"commission_balance_cents"`        // 可提现/可划转返利佣金 (分)
-	TotalCommissionCents      int64      `gorm:"default:0" json:"total_commission_cents"`          // 累计已获返利佣金 (分)
-	CommissionedRechargeCents int64      `gorm:"default:0" json:"-"`                               // 已在充值环节结算过佣金的余额分值 (防止余额购套餐重复返佣)
-	TOTPSecret                string     `gorm:"size:64;default:''" json:"-"`                      // TOTP 双因素认证密钥 (Base32)
-	TOTPEnabled               bool       `gorm:"default:false" json:"totp_enabled"`                // 是否已启用双因素认证 (2FA)
-	LastTOTPStep              int64      `gorm:"default:0" json:"-"`                               // 最近一次已消费的 30s TOTP 时间片 (防重放)
-	TokenVersion              int        `gorm:"default:0" json:"-"`                               // 递增后使该用户所有已签发 JWT 失效 (改密/封禁)
+	MonthlyReset              bool       `gorm:"default:false" json:"monthly_reset"`        // 长周期套餐是否每满 30 天自动重置已用流量
+	LastResetAt               *time.Time `json:"last_reset_at,omitempty"`                   // 最近一次流量重置时间
+	SubToken                  string     `gorm:"size:64;index" json:"sub_token"`            // 订阅链接专属 Token (可随时重置使旧链接失效)
+	InviteCode                string     `gorm:"size:32;index" json:"invite_code"`          // 专属推广邀请码
+	InvitedBy                 uint64     `gorm:"default:0;index" json:"invited_by"`         // 邀请人用户 ID
+	CommissionBalanceCents    int64      `gorm:"default:0" json:"commission_balance_cents"` // 可提现/可划转返利佣金 (分)
+	TotalCommissionCents      int64      `gorm:"default:0" json:"total_commission_cents"`   // 累计已获返利佣金 (分)
+	CommissionedRechargeCents int64      `gorm:"default:0" json:"-"`                        // 已在充值环节结算过佣金的余额分值 (防止余额购套餐重复返佣)
+	TOTPSecret                string     `gorm:"size:64;default:''" json:"-"`               // TOTP 双因素认证密钥 (Base32)
+	TOTPEnabled               bool       `gorm:"default:false" json:"totp_enabled"`         // 是否已启用双因素认证 (2FA)
+	LastTOTPStep              int64      `gorm:"default:0" json:"-"`                        // 最近一次已消费的 30s TOTP 时间片 (防重放)
+	TokenVersion              int        `gorm:"default:0" json:"-"`                        // 递增后使该用户所有已签发 JWT 失效 (改密/封禁)
 	CreatedAt                 time.Time  `json:"created_at"`
 	UpdatedAt                 time.Time  `json:"updated_at"`
 }
@@ -181,25 +181,25 @@ type Node struct {
 	ID                 uint64              `gorm:"primaryKey" json:"id"`
 	Name               string              `gorm:"size:128;not null" json:"name"`
 	GroupID            uint64              `gorm:"default:1" json:"group_id"`
-	Role               string              `gorm:"size:32;default:'all'" json:"role"`   // "relay" | "ingress" | "egress" | "all"
-	ServerIP           string              `gorm:"size:191;not null" json:"server_ip"`  // 服务器通信 IP (用于节点间隧道底层对接)
-	ConnectIP          string              `gorm:"size:191;not null" json:"connect_ip"` // 连接 IP / 入口显示地址 (用于添加转发后展示与一键复制)
-	PublicHost         string              `gorm:"size:191" json:"public_host"`         // 兼容字段 (等同于 ConnectIP)
-	InternalHost       string              `gorm:"size:191" json:"internal_host"`       // 专线内网通信 IP (选填，优先用于隧道通信)
+	Role               string              `gorm:"size:32;default:'all'" json:"role"`               // "relay" | "ingress" | "egress" | "all"
+	ServerIP           string              `gorm:"size:191;not null" json:"server_ip"`              // 服务器通信 IP (用于节点间隧道底层对接)
+	ConnectIP          string              `gorm:"size:191;not null" json:"connect_ip"`             // 连接 IP / 入口显示地址 (用于添加转发后展示与一键复制)
+	PublicHost         string              `gorm:"size:191" json:"public_host"`                     // 兼容字段 (等同于 ConnectIP)
+	InternalHost       string              `gorm:"size:191" json:"internal_host"`                   // 专线内网通信 IP (选填，优先用于隧道通信)
 	OutboundIP         string              `gorm:"size:128;default:''" json:"outbound_ip"`          // 默认出站绑定源 IP (选填)
 	AllowedOutboundIPs string              `gorm:"size:512;default:''" json:"allowed_outbound_ips"` // 允许租户选用的出站源 IP 列表 (逗号分隔)
 	PortRange          string              `gorm:"size:64;default:'10000-50000'" json:"port_range"`
-	TrafficRate        float64             `gorm:"default:1.0" json:"traffic_rate"`           // 节点倍率
-	QuotaBytes         int64               `gorm:"default:10995116277760" json:"quota_bytes"` // 节点月流量配额 (默认 10TB, 0表示不限)
-	UsedBytes          int64               `gorm:"default:0" json:"used_bytes"`               // 节点当前已用流量 (可手动设置校准)
-	ResetDay           int                 `gorm:"default:0" json:"reset_day"`                // 每月自动重置流量日 (0=不开启, 1..28=每月几号)
+	TrafficRate        float64             `gorm:"default:1.0" json:"traffic_rate"`            // 节点倍率
+	QuotaBytes         int64               `gorm:"default:10995116277760" json:"quota_bytes"`  // 节点月流量配额 (默认 10TB, 0表示不限)
+	UsedBytes          int64               `gorm:"default:0" json:"used_bytes"`                // 节点当前已用流量 (可手动设置校准)
+	ResetDay           int                 `gorm:"default:0" json:"reset_day"`                 // 每月自动重置流量日 (0=不开启, 1..28=每月几号)
 	LastResetMonth     string              `gorm:"size:16;default:''" json:"last_reset_month"` // 最近一次自动重置月份 (YYYY-MM)
 	DefaultEngine      protocol.EngineType `gorm:"size:32;default:'native'" json:"default_engine"`
-	SupportedEngines   string              `gorm:"size:255;default:'native'" json:"supported_engines"`       // Agent上报的可用引擎列表
-	AgentVersion       string              `gorm:"size:32;default:'1.1.0-sec'" json:"agent_version"`         // Agent 上报的当前程序版本号
-	SecretToken        string              `gorm:"size:128;not null" json:"secret_token,omitempty"`         // 仅在创建节点或生成对接脚本时读取
-	TunnelCertPEM      string              `gorm:"type:text" json:"-"`                                      // Agent 上报的隧道 TLS 证书 (入口节点据此做证书固定)
-	Status             string              `gorm:"size:32;default:'offline';index" json:"status"`           // "online" | "offline" | "maintenance"
+	SupportedEngines   string              `gorm:"size:255;default:'native'" json:"supported_engines"` // Agent上报的可用引擎列表
+	AgentVersion       string              `gorm:"size:32;default:'1.1.0-sec'" json:"agent_version"`   // Agent 上报的当前程序版本号
+	SecretToken        string              `gorm:"size:128;not null" json:"secret_token,omitempty"`    // 仅在创建节点或生成对接脚本时读取
+	TunnelCertPEM      string              `gorm:"type:text" json:"-"`                                 // Agent 上报的隧道 TLS 证书 (入口节点据此做证书固定)
+	Status             string              `gorm:"size:32;default:'offline';index" json:"status"`      // "online" | "offline" | "maintenance"
 	CPUCores           int                 `gorm:"-" json:"cpu_cores"`
 	CPUUsage           float64             `gorm:"-" json:"cpu_usage"`
 	Load1              float64             `gorm:"-" json:"load_1"`
@@ -386,26 +386,27 @@ func FormatEgressMembers(members []EgressMember) string {
 // - Type == "direct": 直接转发隧道 (适用于自带内网穿透的专线节点或单台直连节点，只需指定 IngressNodeID)
 // - Type == "encrypt": 加密对接隧道 (支持 Ingress -> [Hop_0..Hop_K] -> EgressPool)
 type TunnelLine struct {
-	ID                uint64              `gorm:"primaryKey" json:"id"`
-	Name              string              `gorm:"size:128;not null" json:"name"`
-	Type              string              `gorm:"size:32;default:'direct'" json:"type"` // "direct" (直接转发隧道) | "encrypt" (加密对接隧道)
-	Description       string              `gorm:"size:255" json:"description"`
-	IngressNodeID     uint64              `gorm:"not null;index" json:"ingress_node_id"`                 // 入口节点 ID
-	HopNodeIDs        string              `gorm:"size:512;default:''" json:"hop_node_ids"`               // 链式转发中间跳点节点 ID 列表 (如 "5,6")
-	EgressNodeID      uint64              `gorm:"default:0;index" json:"egress_node_id"`                 // 主出口节点 ID (Type=="encrypt" 时同步为出口池首节点)
-	EgressNodeIDs     string              `gorm:"size:512;default:''" json:"egress_node_ids"`            // 多出口带宽聚合池 (如 "2:200,3:100,4:100:backup")
-	LoadBalance       string              `gorm:"size:32;default:'round_robin'" json:"load_balance"`     // 多出口调度策略: "round_robin" | "weighted" | "least_rtt" | "failover" | "random"
-	EnableMux         bool                `gorm:"default:false" json:"enable_mux"`                       // 常驻 TLS 连接池多路复用
-	EnableBonding     bool                `gorm:"default:false" json:"enable_bonding"`                   // 单连接多通道条带化带宽聚合
-	BondLinks         int                 `gorm:"default:4" json:"bond_links"`                           // 条带化并发通道数 (2..8)
-	ProxyProtocol     int                 `gorm:"default:0" json:"proxy_protocol"`                       // 默认 PROXY Protocol: 0=关闭, 1=v1, 2=v2
-	OffPeakMultiplier float64             `gorm:"default:0" json:"offpeak_multiplier"`                   // 隧道专属闲时倍率 (0=继承全局闲时倍率)
-	Transport         string              `gorm:"size:32;default:'tls'" json:"transport"`                // "raw" | "tls" | "ws" | "wss" | "quic" | "custom"
-	Engine            protocol.EngineType `gorm:"size:32;default:'native'" json:"engine"`                // 默认转发引擎: "native" | "gost" | "realm" | "nftables"
-	BillingMode       string              `gorm:"size:32;default:'two_way'" json:"billing_mode"`         // "one_way" (单向计费) | "two_way" (双向计费)
-	RateMultiplier    float64             `gorm:"default:1.0" json:"rate_multiplier"`                    // 隧道计费倍率
-	MaxPortCount      int                 `gorm:"default:50" json:"max_port_count"`                      // 该隧道允许的最大端口转发数
-	PortRange          string              `gorm:"size:64;default:''" json:"port_range"`                  // 该隧道在入口节点上可分配的端口范围，留空则使用节点端口范围
+	ID                 uint64              `gorm:"primaryKey" json:"id"`
+	Name               string              `gorm:"size:128;not null" json:"name"`
+	Type               string              `gorm:"size:32;default:'direct'" json:"type"` // "direct" (直接转发隧道) | "encrypt" (加密对接隧道)
+	Description        string              `gorm:"size:255" json:"description"`
+	IngressNodeID      uint64              `gorm:"not null;index" json:"ingress_node_id"`             // 入口节点 ID
+	HopNodeIDs         string              `gorm:"size:512;default:''" json:"hop_node_ids"`           // 链式转发中间跳点节点 ID 列表 (如 "5,6")
+	EgressNodeID       uint64              `gorm:"default:0;index" json:"egress_node_id"`             // 主出口节点 ID (Type=="encrypt" 时同步为出口池首节点)
+	EgressNodeIDs      string              `gorm:"size:512;default:''" json:"egress_node_ids"`        // 多出口带宽聚合池 (如 "2:200,3:100,4:100:backup")
+	LoadBalance        string              `gorm:"size:32;default:'round_robin'" json:"load_balance"` // 多出口调度策略: "round_robin" | "weighted" | "least_rtt" | "failover" | "random"
+	EnableMux          bool                `gorm:"default:false" json:"enable_mux"`                   // 常驻 TLS 连接池多路复用
+	EnableBonding      bool                `gorm:"default:false" json:"enable_bonding"`               // 单连接多通道条带化带宽聚合
+	BondLinks          int                 `gorm:"default:4" json:"bond_links"`                       // 条带化并发通道数 (2..8)
+	ProxyProtocol      int                 `gorm:"default:0" json:"proxy_protocol"`                   // 默认 PROXY Protocol: 0=关闭, 1=v1, 2=v2
+	OffPeakMultiplier  float64             `gorm:"default:0" json:"offpeak_multiplier"`               // 隧道专属闲时倍率 (0=继承全局闲时倍率)
+	Transport          string              `gorm:"size:32;default:'tls'" json:"transport"`            // "raw" | "tls" | "ws" | "wss" | "quic" | "custom" | "reality"
+	RealityTarget      string              `gorm:"size:255;default:''" json:"reality_target"`         // REALITY 伪装目标站点域名 (xray 引擎 + reality 传输)
+	Engine             protocol.EngineType `gorm:"size:32;default:'native'" json:"engine"`            // 默认转发引擎: "native" | "gost" | "realm" | "nftables"
+	BillingMode        string              `gorm:"size:32;default:'two_way'" json:"billing_mode"`     // "one_way" (单向计费) | "two_way" (双向计费)
+	RateMultiplier     float64             `gorm:"default:1.0" json:"rate_multiplier"`                // 隧道计费倍率
+	MaxPortCount       int                 `gorm:"default:50" json:"max_port_count"`                  // 该隧道允许的最大端口转发数
+	PortRange          string              `gorm:"size:64;default:''" json:"port_range"`              // 该隧道在入口节点上可分配的端口范围，留空则使用节点端口范围
 	Enabled            bool                `gorm:"default:true" json:"enabled"`
 	CreatedAt          time.Time           `json:"created_at"`
 	AllowedOutboundIPs string              `gorm:"-" json:"allowed_outbound_ips,omitempty"`
@@ -478,26 +479,26 @@ type ForwardRule struct {
 	Name            string              `gorm:"size:128;not null" json:"name"`
 	Mode            string              `gorm:"size:32;default:'direct'" json:"mode"` // "direct" (单端直转) | "tunnel" (入口-跳点-出口专线联动)
 	IngressNodeID   uint64              `gorm:"index;not null" json:"ingress_node_id"`
-	TunnelLineID    uint64              `gorm:"default:0;index" json:"tunnel_line_id"`  // Mode == "tunnel" 时关联的专线 ID
-	Engine          protocol.EngineType `gorm:"size:32;default:'native'" json:"engine"` // 面板可选: "native" | "gost" | "realm" | "nftables"
-	Protocol        string              `gorm:"size:16;default:'tcp'" json:"protocol"`  // "tcp" | "udp" | "both"
-	ListenPort      int                 `gorm:"not null" json:"listen_port"`            // 入口节点分配的公网端口
-	RelayPort       int                 `gorm:"default:0" json:"relay_port"`            // 双端模式下主出口节点自动分配的内部隧道端口
-	RelayNodeID     uint64              `gorm:"default:0;index" json:"-"`               // RelayPort 所在的主出口节点
+	TunnelLineID    uint64              `gorm:"default:0;index" json:"tunnel_line_id"`                   // Mode == "tunnel" 时关联的专线 ID
+	Engine          protocol.EngineType `gorm:"size:32;default:'native'" json:"engine"`                  // 面板可选: "native" | "gost" | "realm" | "nftables"
+	Protocol        string              `gorm:"size:16;default:'tcp'" json:"protocol"`                   // "tcp" | "udp" | "both"
+	ListenPort      int                 `gorm:"not null" json:"listen_port"`                             // 入口节点分配的公网端口
+	RelayPort       int                 `gorm:"default:0" json:"relay_port"`                             // 双端模式下主出口节点自动分配的内部隧道端口
+	RelayNodeID     uint64              `gorm:"default:0;index" json:"-"`                                // RelayPort 所在的主出口节点
 	HopPortsJSON    string              `gorm:"size:1024;default:''" json:"hop_ports_json,omitempty"`    // 中间跳点分配端口 JSON ([]NodePortAlloc)
 	EgressPortsJSON string              `gorm:"size:1024;default:''" json:"egress_ports_json,omitempty"` // 多出口节点分配端口 JSON ([]NodePortAlloc)
-	TunnelSecret    string              `gorm:"size:128" json:"-"`                      // 隧道自动生成的鉴权密钥
+	TunnelSecret    string              `gorm:"size:128" json:"-"`                                       // 隧道自动生成的鉴权密钥
 	LoadBalance     string              `gorm:"size:32;default:'round_robin'" json:"load_balance"`
-	TargetsJSON     string              `gorm:"type:text;not null" json:"targets_json"` // JSON serialized []protocol.TargetEndpoint
-	SpeedMbps       int                 `gorm:"default:0" json:"speed_mbps"`            // 0 表示继承用户套餐限速
-	AccessMode      string              `gorm:"size:16;default:'off'" json:"access_mode"`   // "off" | "allow" | "deny"
-	AccessCIDRs     string              `gorm:"size:1024;default:''" json:"access_cidrs"`   // 逗号分隔的 IP 或 CIDR 列表
-	ProxyProtocol   int                 `gorm:"default:0" json:"proxy_protocol"`            // 0=继承隧道/关闭, 1=PROXY v1, 2=PROXY v2, -1=强制关闭
-	MatchDomains    string              `gorm:"size:1024;default:''" json:"match_domains"`  // SNI / HTTP Host 共享端口路由域名 (逗号分隔)
-	OutboundIP      string              `gorm:"size:128;default:''" json:"outbound_ip"`     // 指定出站绑定源 IP
-	RuleQuotaBytes  int64               `gorm:"default:0" json:"rule_quota_bytes"`          // 单规则累计计费流量上限 (0=不限)
-	DailyQuotaBytes int64               `gorm:"default:0" json:"daily_quota_bytes"`         // 单规则每日计费流量上限 (0=不限)
-	DailyUsedBytes  int64               `gorm:"default:0" json:"daily_used_bytes"`          // 今日已用计费流量
+	TargetsJSON     string              `gorm:"type:text;not null" json:"targets_json"`               // JSON serialized []protocol.TargetEndpoint
+	SpeedMbps       int                 `gorm:"default:0" json:"speed_mbps"`                          // 0 表示继承用户套餐限速
+	AccessMode      string              `gorm:"size:16;default:'off'" json:"access_mode"`             // "off" | "allow" | "deny"
+	AccessCIDRs     string              `gorm:"size:1024;default:''" json:"access_cidrs"`             // 逗号分隔的 IP 或 CIDR 列表
+	ProxyProtocol   int                 `gorm:"default:0" json:"proxy_protocol"`                      // 0=继承隧道/关闭, 1=PROXY v1, 2=PROXY v2, -1=强制关闭
+	MatchDomains    string              `gorm:"size:1024;default:''" json:"match_domains"`            // SNI / HTTP Host 共享端口路由域名 (逗号分隔)
+	OutboundIP      string              `gorm:"size:128;default:''" json:"outbound_ip"`               // 指定出站绑定源 IP
+	RuleQuotaBytes  int64               `gorm:"default:0" json:"rule_quota_bytes"`                    // 单规则累计计费流量上限 (0=不限)
+	DailyQuotaBytes int64               `gorm:"default:0" json:"daily_quota_bytes"`                   // 单规则每日计费流量上限 (0=不限)
+	DailyUsedBytes  int64               `gorm:"default:0" json:"daily_used_bytes"`                    // 今日已用计费流量
 	DailyResetDate  string              `gorm:"size:16;default:''" json:"daily_reset_date,omitempty"` // 最近一次日配额重置日期 (YYYY-MM-DD)
 	UploadBytes     int64               `gorm:"default:0" json:"upload_bytes"`
 	DownBytes       int64               `gorm:"default:0" json:"down_bytes"`
@@ -617,17 +618,17 @@ type Coupon struct {
 	ID               uint64     `gorm:"primaryKey" json:"id"`
 	Code             string     `gorm:"uniqueIndex;size:64;not null" json:"code"`
 	Name             string     `gorm:"size:128;not null" json:"name"`
-	Type             string     `gorm:"size:16;not null" json:"type"`                       // "percent" (折扣比例 1..100, 如 20 表示减免 20%) | "fixed" (固定满减分值)
-	Value            int64      `gorm:"not null" json:"value"`                              // percent: 1..100; fixed: cents > 0
-	MinSpendCents    int64      `gorm:"default:0" json:"min_spend_cents"`                   // 最低消费门槛 (分)
-	MaxDiscountCents int64      `gorm:"default:0" json:"max_discount_cents"`                // 百分比券最高抵扣上限 (分, 0 表示不封顶)
-	AllowedPlanIDs   string     `gorm:"size:512;default:''" json:"allowed_plan_ids"`        // 允许使用的套餐 ID 列表 (空或 "*" 表示全部付费套餐)
-	StartsAt         *time.Time `json:"starts_at,omitempty"`                                // 生效时间 (空表示立即生效)
-	EndsAt           *time.Time `json:"ends_at,omitempty"`                                  // 失效时间 (空表示长期有效)
-	MaxUses          int        `gorm:"default:0" json:"max_uses"`                          // 总可用次数 (0 表示不限)
-	UsedCount        int        `gorm:"default:0" json:"used_count"`                        // 已核销总次数
-	PerUserLimit     int        `gorm:"default:1" json:"per_user_limit"`                    // 单用户限用次数 (0 表示不限)
-	Active           bool       `gorm:"default:true;index" json:"active"`                   // 是否启用
+	Type             string     `gorm:"size:16;not null" json:"type"`                // "percent" (折扣比例 1..100, 如 20 表示减免 20%) | "fixed" (固定满减分值)
+	Value            int64      `gorm:"not null" json:"value"`                       // percent: 1..100; fixed: cents > 0
+	MinSpendCents    int64      `gorm:"default:0" json:"min_spend_cents"`            // 最低消费门槛 (分)
+	MaxDiscountCents int64      `gorm:"default:0" json:"max_discount_cents"`         // 百分比券最高抵扣上限 (分, 0 表示不封顶)
+	AllowedPlanIDs   string     `gorm:"size:512;default:''" json:"allowed_plan_ids"` // 允许使用的套餐 ID 列表 (空或 "*" 表示全部付费套餐)
+	StartsAt         *time.Time `json:"starts_at,omitempty"`                         // 生效时间 (空表示立即生效)
+	EndsAt           *time.Time `json:"ends_at,omitempty"`                           // 失效时间 (空表示长期有效)
+	MaxUses          int        `gorm:"default:0" json:"max_uses"`                   // 总可用次数 (0 表示不限)
+	UsedCount        int        `gorm:"default:0" json:"used_count"`                 // 已核销总次数
+	PerUserLimit     int        `gorm:"default:1" json:"per_user_limit"`             // 单用户限用次数 (0 表示不限)
+	Active           bool       `gorm:"default:true;index" json:"active"`            // 是否启用
 	CreatedAt        time.Time  `json:"created_at"`
 	UpdatedAt        time.Time  `json:"updated_at"`
 }
@@ -728,24 +729,24 @@ type TrafficHourlyStat struct {
 type IngressFailoverGroup struct {
 	ID                  uint64     `gorm:"primaryKey" json:"id"`
 	Name                string     `gorm:"size:128;not null" json:"name"`
-	Domain              string     `gorm:"size:191;not null;index" json:"domain"`                // 完整解析域名 (如 entry.example.com)
-	RecordType          string     `gorm:"size:8;default:'A'" json:"record_type"`                // "A" | "AAAA"
-	TTL                 int        `gorm:"default:60" json:"ttl"`                                // DNS TTL 秒数 (默认 60)
-	Proxied             bool       `gorm:"default:false" json:"proxied"`                         // Cloudflare 代理开关 (端口转发默认建议 false)
-	PrimaryNodeID       uint64     `gorm:"not null;index" json:"primary_node_id"`                // 主入口节点 ID
-	BackupNodeIDs       string     `gorm:"size:512;not null" json:"backup_node_ids"`             // 备用入口节点 ID 列表 (按优先级逗号分隔，如 "2,3")
-	ActiveNodeID        uint64     `gorm:"default:0" json:"active_node_id"`                      // 当前生效的入口节点 ID
-	ActiveIP            string     `gorm:"size:128;default:''" json:"active_ip"`                 // 当前已写入 DNS 的解析 IP
-	Provider            string     `gorm:"size:32;not null" json:"provider"`                     // "cloudflare" | "dnspod" | "webhook"
-	ZoneID              string     `gorm:"size:128;default:''" json:"zone_id"`                   // Cloudflare Zone ID 或 DNSPod 主域名 (如 example.com)
-	RecordID            string     `gorm:"size:128;default:''" json:"record_id"`                 // DNS 记录 ID (留空可自动查询回填)
-	SubDomain           string     `gorm:"size:128;default:''" json:"sub_domain"`                // DNSPod 主机记录 (留空自动从 Domain 提取)
-	APIToken            string     `gorm:"size:512;default:''" json:"-"`                         // Cloudflare Token / DNSPod "ID,Token" / Webhook HMAC 密钥
-	WebhookURL          string     `gorm:"size:512;default:''" json:"webhook_url"`               // Provider == "webhook" 时的回调 URL
-	OfflineThresholdSec int        `gorm:"default:30" json:"offline_threshold_sec"`              // 判定故障切换的离线持续秒数 (0..3600)
-	CooldownSec         int        `gorm:"default:120" json:"cooldown_sec"`                      // 防抖冷却时间秒数 (0..86400)
-	AutoFailback        bool       `gorm:"default:true" json:"auto_failback"`                    // 主入口恢复在线后是否自动切回
-	Enabled             bool       `gorm:"default:true;index" json:"enabled"`                    // 是否启用自动容灾巡检
+	Domain              string     `gorm:"size:191;not null;index" json:"domain"`    // 完整解析域名 (如 entry.example.com)
+	RecordType          string     `gorm:"size:8;default:'A'" json:"record_type"`    // "A" | "AAAA"
+	TTL                 int        `gorm:"default:60" json:"ttl"`                    // DNS TTL 秒数 (默认 60)
+	Proxied             bool       `gorm:"default:false" json:"proxied"`             // Cloudflare 代理开关 (端口转发默认建议 false)
+	PrimaryNodeID       uint64     `gorm:"not null;index" json:"primary_node_id"`    // 主入口节点 ID
+	BackupNodeIDs       string     `gorm:"size:512;not null" json:"backup_node_ids"` // 备用入口节点 ID 列表 (按优先级逗号分隔，如 "2,3")
+	ActiveNodeID        uint64     `gorm:"default:0" json:"active_node_id"`          // 当前生效的入口节点 ID
+	ActiveIP            string     `gorm:"size:128;default:''" json:"active_ip"`     // 当前已写入 DNS 的解析 IP
+	Provider            string     `gorm:"size:32;not null" json:"provider"`         // "cloudflare" | "dnspod" | "webhook"
+	ZoneID              string     `gorm:"size:128;default:''" json:"zone_id"`       // Cloudflare Zone ID 或 DNSPod 主域名 (如 example.com)
+	RecordID            string     `gorm:"size:128;default:''" json:"record_id"`     // DNS 记录 ID (留空可自动查询回填)
+	SubDomain           string     `gorm:"size:128;default:''" json:"sub_domain"`    // DNSPod 主机记录 (留空自动从 Domain 提取)
+	APIToken            string     `gorm:"size:512;default:''" json:"-"`             // Cloudflare Token / DNSPod "ID,Token" / Webhook HMAC 密钥
+	WebhookURL          string     `gorm:"size:512;default:''" json:"webhook_url"`   // Provider == "webhook" 时的回调 URL
+	OfflineThresholdSec int        `gorm:"default:30" json:"offline_threshold_sec"`  // 判定故障切换的离线持续秒数 (0..3600)
+	CooldownSec         int        `gorm:"default:120" json:"cooldown_sec"`          // 防抖冷却时间秒数 (0..86400)
+	AutoFailback        bool       `gorm:"default:true" json:"auto_failback"`        // 主入口恢复在线后是否自动切回
+	Enabled             bool       `gorm:"default:true;index" json:"enabled"`        // 是否启用自动容灾巡检
 	LastSwitchAt        *time.Time `json:"last_switch_at,omitempty"`
 	LastCheckAt         *time.Time `json:"last_check_at,omitempty"`
 	LastError           string     `gorm:"size:255;default:''" json:"last_error,omitempty"`
@@ -919,8 +920,8 @@ func ensureUserSubTokenUniqueIndex(db *gorm.DB, driver string) {
 	}
 }
 
-// ensureRulePortUniqueIndex adds a database-level guarantee that two exclusive-port rules (match_domains == '')
-// never get the same listen port on one node. Shared-port SNI/Host rules (match_domains <> '') may share a listen
+// ensureRulePortUniqueIndex adds a database-level guarantee that two exclusive-port rules (match_domains == ”)
+// never get the same listen port on one node. Shared-port SNI/Host rules (match_domains <> ”) may share a listen
 // port and have non-overlapping domain checks enforced under WithAllocLock.
 func ensureRulePortUniqueIndex(db *gorm.DB, driver string) {
 	const legacyName = "idx_rule_node_port"

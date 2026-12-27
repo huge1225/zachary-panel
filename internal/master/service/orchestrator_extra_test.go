@@ -202,3 +202,92 @@ func TestAllocateIngressPortForRuleSharedDomains(t *testing.T) {
 		t.Fatal("port occupied by an exclusive rule must reject shared-domain requests")
 	}
 }
+
+func TestCompileRuleGraphRealityTunnel(t *testing.T) {
+	db := newServiceTestDB(t)
+	o := NewOrchestrator(db, hub.NewAgentHub(db))
+
+	mkNode := func(name, ip string) model.Node {
+		n := model.Node{Name: name, ServerIP: ip, ConnectIP: ip, PublicHost: ip, PortRange: "24000-24050", SecretToken: strings.Repeat("e", 32)}
+		if err := db.Create(&n).Error; err != nil {
+			t.Fatalf("create node: %v", err)
+		}
+		return n
+	}
+	ingress := mkNode("r-in", "203.0.113.31")
+	egress := mkNode("r-eg", "203.0.113.32")
+
+	user := model.User{Email: "reality-owner@svc.test", PasswordHash: "x", Role: "user", Status: "active", MaxRules: 10}
+	if err := db.Create(&user).Error; err != nil {
+		t.Fatal(err)
+	}
+	line := model.TunnelLine{
+		Name: "reality-line", Type: "encrypt", IngressNodeID: ingress.ID,
+		HopNodeIDs: "", EgressNodeID: egress.ID, EgressNodeIDs: fmt.Sprintf("%d:100", egress.ID),
+		Transport: "reality", RealityTarget: "www.microsoft.com", Engine: protocol.EngineXray,
+		LoadBalance: "round_robin", BillingMode: "two_way", RateMultiplier: 1, MaxPortCount: 50, Enabled: true,
+	}
+	if err := db.Create(&line).Error; err != nil {
+		t.Fatal(err)
+	}
+	targets, _ := json.Marshal([]protocol.TargetEndpoint{{Address: "198.51.100.55:443"}})
+	rule := model.ForwardRule{
+		UserID: user.ID, Name: "reality-rule", Mode: "tunnel", IngressNodeID: ingress.ID,
+		TunnelLineID: line.ID, Engine: protocol.EngineNative, Protocol: "tcp",
+		ListenPort: 24001, TargetsJSON: string(targets), LoadBalance: "round_robin", Enabled: true,
+	}
+	if err := db.Create(&rule).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	specs, err := o.CompileRuleGraph(&rule)
+	if err != nil {
+		t.Fatalf("CompileRuleGraph: %v", err)
+	}
+	if len(specs) != 2 {
+		t.Fatalf("got %d specs, want egress+ingress", len(specs))
+	}
+	for _, sp := range specs {
+		if sp.Spec.Engine != protocol.EngineXray {
+			t.Fatalf("spec engine = %s, want xray", sp.Spec.Engine)
+		}
+		tn := sp.Spec.Tunnel
+		if tn == nil || tn.Transport != "reality" || tn.RealityTarget != "www.microsoft.com" {
+			t.Fatalf("spec tunnel reality fields missing: %+v", tn)
+		}
+		if tn.RealityPrivateKey == "" || tn.RealityPublicKey == "" || tn.RealityShortID == "" || tn.RealityUserID == "" {
+			t.Fatalf("derived reality credentials missing: %+v", tn)
+		}
+		// Deterministic: matches what a peer node derives from the same rule secret.
+		want, _ := protocol.DeriveRealityParams(rule.TunnelSecret)
+		if tn.RealityPrivateKey != want.PrivateKey || tn.RealityPublicKey != want.PublicKey || tn.RealityUserID != want.UserID {
+			t.Fatalf("reality params do not match derivation from tunnel secret")
+		}
+	}
+
+	// Two egress members are rejected for REALITY in this phase.
+	eg2 := mkNode("r-eg2", "203.0.113.33")
+	line2 := line
+	line2.ID = 0
+	line2.Name = "reality-line-two-egress"
+	line2.EgressNodeIDs = fmt.Sprintf("%d:100,%d:100", egress.ID, eg2.ID)
+	if err := db.Create(&line2).Error; err != nil {
+		t.Fatal(err)
+	}
+	rule2 := rule
+	rule2.ID = 0
+	rule2.Name = "reality-rule-two-egress"
+	rule2.TunnelLineID = line2.ID
+	rule2.ListenPort = 24002
+	rule2.RelayPort = 0
+	rule2.RelayNodeID = 0
+	rule2.TunnelSecret = ""
+	rule2.HopPortsJSON = ""
+	rule2.EgressPortsJSON = ""
+	if err := db.Create(&rule2).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.CompileRuleGraph(&rule2); err == nil || !strings.Contains(err.Error(), "多出口") {
+		t.Fatalf("expected multi-egress rejection, got %v", err)
+	}
+}

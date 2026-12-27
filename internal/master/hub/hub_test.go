@@ -38,6 +38,14 @@ func newHubTestEnv(t *testing.T) (*AgentHub, *model.Node, *httptest.Server) {
 	router.GET("/ws", h.HandleAgentWS)
 	srv := httptest.NewServer(router)
 	t.Cleanup(srv.Close)
+	// Close the SQLite pool explicitly before t.TempDir cleanup so WAL files cannot be recreated
+	// mid-RemoveAll (which surfaces as a flaky "directory not empty" cleanup error in CI).
+	t.Cleanup(func() {
+		time.Sleep(50 * time.Millisecond)
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
 	return h, node, srv
 }
 

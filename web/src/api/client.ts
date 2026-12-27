@@ -1,4 +1,4 @@
-export type EngineType = 'native' | 'gost' | 'realm' | 'nftables'
+export type EngineType = 'native' | 'gost' | 'realm' | 'nftables' | 'xray'
 export type LoadBalanceStrategy = 'round_robin' | 'weighted' | 'least_rtt' | 'failover' | 'random'
 
 export interface TargetEndpoint {
@@ -132,7 +132,8 @@ export interface TunnelLine {
   proxy_protocol?: number
   offpeak_multiplier?: number
   allowed_outbound_ips?: string
-  transport: 'raw' | 'tls' | 'ws' | 'wss' | 'quic' | 'custom'
+  transport: 'raw' | 'tls' | 'ws' | 'wss' | 'quic' | 'custom' | 'reality'
+  reality_target?: string
   engine: EngineType
   billing_mode: 'one_way' | 'two_way'
   rate_multiplier: number

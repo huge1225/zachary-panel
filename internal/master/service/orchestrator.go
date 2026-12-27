@@ -533,6 +533,14 @@ func EffectiveEngineForLine(rule *model.ForwardRule, owner *model.User, line *mo
 	if eng == "" {
 		eng = protocol.EngineNative
 	}
+	// REALITY tunnels always run on the xray engine; ACL/SNI shared-port matching still needs native.
+	if line != nil && line.Transport == "reality" && rule.Mode == "tunnel" {
+		if strings.TrimSpace(rule.MatchDomains) != "" ||
+			((rule.AccessMode == "allow" || rule.AccessMode == "deny") && strings.TrimSpace(rule.AccessCIDRs) != "") {
+			return protocol.EngineNative
+		}
+		return protocol.EngineXray
+	}
 	if strings.TrimSpace(rule.MatchDomains) != "" {
 		return protocol.EngineNative
 	}
@@ -544,7 +552,7 @@ func EffectiveEngineForLine(rule *model.ForwardRule, owner *model.User, line *mo
 		if line.EnableMux || line.EnableBonding || proxyProto > 0 || len(line.EgressMembers()) > 1 {
 			return protocol.EngineNative
 		}
-		if eng != protocol.EngineNative && eng != protocol.EngineGost {
+		if eng != protocol.EngineNative && eng != protocol.EngineGost && eng != protocol.EngineXray {
 			eng = protocol.EngineNative
 		}
 	} else if proxyProto > 0 && eng == protocol.EngineNftables {
@@ -562,6 +570,10 @@ func EffectiveEngineForLine(rule *model.ForwardRule, owner *model.User, line *mo
 	}
 	isAdmin := owner != nil && owner.Role == "admin"
 	if speedLimit > 0 && !isAdmin && (eng == protocol.EngineGost || eng == protocol.EngineRealm) {
+		eng = protocol.EngineNative
+	}
+	// xray engine is only valid for VLESS+REALITY tunnel legs; anything else falls back to native.
+	if eng == protocol.EngineXray && (line == nil || line.Transport != "reality" || rule.Mode != "tunnel") {
 		eng = protocol.EngineNative
 	}
 	return eng
@@ -773,6 +785,19 @@ func (o *Orchestrator) CompileRuleGraph(rule *model.ForwardRule) ([]CompiledNode
 		}
 	}
 
+	var realityTarget, realityPriv, realityPub, realityShort, realityUser string
+	if line.Transport == "reality" {
+		if len(egressMembers) > 1 {
+			return nil, fmt.Errorf("REALITY 传输暂不支持多出口池（当前 %d 个出口节点），请仅保留 1 个出口", len(egressMembers))
+		}
+		rp, rErr := protocol.DeriveRealityParams(rule.TunnelSecret)
+		if rErr != nil {
+			return nil, fmt.Errorf("derive reality params: %w", rErr)
+		}
+		realityTarget = strings.TrimSpace(strings.ToLower(line.RealityTarget))
+		realityPriv, realityPub, realityShort, realityUser = rp.PrivateKey, rp.PublicKey, rp.ShortID, rp.UserID
+	}
+
 	hopPortMap := make(map[uint64]int, len(hopIDs))
 	for _, a := range rule.HopPortAllocs() {
 		hopPortMap[a.NodeID] = a.Port
@@ -804,14 +829,17 @@ func (o *Orchestrator) CompileRuleGraph(rule *model.ForwardRule) ([]CompiledNode
 			egOutIP = rOut
 		}
 		egTunnel := &protocol.TunnelConfig{
-			Transport:     line.Transport,
-			SecretKey:     rule.TunnelSecret,
-			SNI:           egNode.PublicHost,
-			EnableMux:     line.EnableMux,
-			EnableBonding: line.EnableBonding,
-			BondLinks:     bondLinks,
-			ProxyProto:    proxyProto,
-			CertPEM:       egNode.TunnelCertPEM,
+			Transport:         line.Transport,
+			SecretKey:         rule.TunnelSecret,
+			SNI:               egNode.PublicHost,
+			EnableMux:         line.EnableMux,
+			EnableBonding:     line.EnableBonding,
+			BondLinks:         bondLinks,
+			ProxyProto:        proxyProto,
+			CertPEM:           egNode.TunnelCertPEM,
+			RealityTarget:     realityTarget,
+			RealityPrivateKey: realityPriv, RealityPublicKey: realityPub,
+			RealityShortID: realityShort, RealityUserID: realityUser,
 		}
 		egSpec := protocol.RuleSpec{
 			RuleID:         rule.ID,
@@ -863,14 +891,17 @@ func (o *Orchestrator) CompileRuleGraph(rule *model.ForwardRule) ([]CompiledNode
 			}
 		}
 		hopTunnel := &protocol.TunnelConfig{
-			Transport:     line.Transport,
-			SecretKey:     rule.TunnelSecret,
-			SNI:           defaultSNI,
-			EnableMux:     line.EnableMux,
-			EnableBonding: line.EnableBonding,
-			BondLinks:     bondLinks,
-			ProxyProto:    proxyProto,
-			CertPEM:       defaultCert,
+			Transport:         line.Transport,
+			SecretKey:         rule.TunnelSecret,
+			SNI:               defaultSNI,
+			EnableMux:         line.EnableMux,
+			EnableBonding:     line.EnableBonding,
+			BondLinks:         bondLinks,
+			ProxyProto:        proxyProto,
+			CertPEM:           defaultCert,
+			RealityTarget:     realityTarget,
+			RealityPrivateKey: realityPriv, RealityPublicKey: realityPub,
+			RealityShortID: realityShort, RealityUserID: realityUser,
 		}
 		hopSpec := protocol.RuleSpec{
 			RuleID:         rule.ID,
@@ -917,14 +948,17 @@ func (o *Orchestrator) CompileRuleGraph(rule *model.ForwardRule) ([]CompiledNode
 		inOutIP = strings.TrimSpace(inNode.OutboundIP)
 	}
 	inTunnel := &protocol.TunnelConfig{
-		Transport:     line.Transport,
-		SecretKey:     rule.TunnelSecret,
-		SNI:           defaultSNI,
-		EnableMux:     line.EnableMux,
-		EnableBonding: line.EnableBonding,
-		BondLinks:     bondLinks,
-		ProxyProto:    proxyProto,
-		CertPEM:       defaultCert,
+		Transport:         line.Transport,
+		SecretKey:         rule.TunnelSecret,
+		SNI:               defaultSNI,
+		EnableMux:         line.EnableMux,
+		EnableBonding:     line.EnableBonding,
+		BondLinks:         bondLinks,
+		ProxyProto:        proxyProto,
+		CertPEM:           defaultCert,
+		RealityTarget:     realityTarget,
+		RealityPrivateKey: realityPriv, RealityPublicKey: realityPub,
+		RealityShortID: realityShort, RealityUserID: realityUser,
 	}
 	inSpec := protocol.RuleSpec{
 		RuleID:         rule.ID,
@@ -1861,5 +1895,3 @@ func (o *Orchestrator) ProcessPeriodicResets(now time.Time) {
 		}
 	}
 }
-
-

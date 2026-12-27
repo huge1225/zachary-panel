@@ -4,12 +4,13 @@
 [![Release](https://github.com/huge1225/zachary-panel/actions/workflows/release.yml/badge.svg)](https://github.com/huge1225/zachary-panel/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-采用 **Master-Agent (主控 + 被控)** 架构开发的企业级端口转发与加密隧道中转面板，结合 **三级权限模型（角色权限组 -> 订阅套餐 -> 用户授权）**，支持在控制台**按节点或按单条规则动态切换四大底层转发引擎**：
+采用 **Master-Agent (主控 + 被控)** 架构开发的企业级端口转发与加密隧道中转面板，结合 **三级权限模型（角色权限组 -> 订阅套餐 -> 用户授权）**，支持在控制台**按节点或按单条规则动态切换五大底层转发引擎**：
 
 - **`native` (内置自研多跳与聚合底座)**：纯 Go 零外部依赖高性能 TCP/UDP 转发，原生支持 **3+ 跳链式转发**、**多出口池分流**、**Mux 长连接复用池**、**Bonding 单流多通道带宽聚合**、**零解密 TLS SNI / HTTP Host 共享端口路由**、**PROXY Protocol v1/v2 真实源 IP 透传**、**指定出站源 IP**、令牌桶限速与 `CustomTunnelWrapper` 协议扩展接口
 - **`gost` (GOST v3 引擎驱动)**：自动生成并托管 GOST v3 进程，支持 `TLS` / `WS` / `WSS` / `QUIC` / `KCP` 加密隧道、PROXY Protocol 与指定出站接口
 - **`realm` (Realm 引擎驱动)**：生成并热重载 Realm 配置文件，支持极速低内存转发、PROXY Protocol 与 `through` 源地址绑定
 - **`nftables` (Linux 内核零拷贝驱动)**：自动维护 `inet nexus_forward` 内核 `DNAT/SNAT` 表（支持指定源 IP `snat to` 与内核 `limit` 限速）并从内核 Counter 采集精确字节统计
+- **`xray` (Xray-core · VLESS + REALITY)**：面向跨境/过墙段的抗审查引擎——借壳真实站点 TLS 1.3 握手（uTLS Chrome 指纹 + X25519 session-id 认证），未认证探测流量透明转发至目标站点；节点需安装 `xray` 二进制，详见 **[docs/XRAY-REALITY.md](./docs/XRAY-REALITY.md)**
 
 > 📖 **完整生产环境部署、节点对接、多跳与带宽聚合隧道编排、DNS 自动容灾及商业化配置手册**：请查阅 **[DEPLOYMENT_AND_USAGE.md](./DEPLOYMENT_AND_USAGE.md)**
 
