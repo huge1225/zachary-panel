@@ -94,14 +94,11 @@ func (x *XrayEngine) ApplyRule(ctx context.Context, spec protocol.RuleSpec) erro
 	if protocol.IsTunnelClientRole(spec.Role) && strings.TrimSpace(t.RealityPublicKey) == "" {
 		return fmt.Errorf("reality public key missing for %s role", spec.Role)
 	}
-	if protocol.IsTunnelClientRole(spec.Role) && len(spec.Targets) != 1 {
-		return fmt.Errorf("xray reality next-hop requires exactly 1 target (got %d)", len(spec.Targets))
+	if protocol.IsTunnelClientRole(spec.Role) && len(spec.Targets) == 0 {
+		return fmt.Errorf("xray reality next-hop requires at least 1 target")
 	}
-	if spec.Role == protocol.RoleEgress && len(spec.Targets) != 1 {
-		return fmt.Errorf("xray reality egress currently supports exactly 1 backend target (got %d)", len(spec.Targets))
-	}
-	if spec.Role == protocol.RoleEgress && strings.TrimSpace(t.RealityPrivateKey) == "" {
-		return fmt.Errorf("reality private key missing for egress")
+	if spec.Role == protocol.RoleEgress && len(spec.Targets) == 0 {
+		return fmt.Errorf("xray reality egress requires at least 1 backend target")
 	}
 
 	key := RuleKey(spec.RuleID, spec.Role)
@@ -218,7 +215,7 @@ func buildXrayRealityConfig(spec protocol.RuleSpec, apiAddr string) ([]byte, err
 		"spiderX":     "/",
 	}
 
-	var inbounds, outbounds, rules []any
+	var inbounds, outbounds, rules, balancers []any
 	rules = append(rules, map[string]any{"type": "field", "inboundTag": []string{"api"}, "outboundTag": "api"})
 
 	if isServer {
@@ -251,47 +248,63 @@ func buildXrayRealityConfig(spec protocol.RuleSpec, apiAddr string) ([]byte, err
 		"settings": map[string]any{"address": "127.0.0.1"},
 	})
 
+	// Build one outbound per target; with >1 target an Xray routing balancer picks between them.
+	// Client side (Ingress/Hop): a VLESS REALITY outbound per next-hop/egress node.
+	// Egress side: a freedom outbound per backend target (redirect to the configured address).
 	if isClient {
-		if len(spec.Targets) != 1 {
-			return nil, fmt.Errorf("xray reality client requires exactly 1 target (got %d)", len(spec.Targets))
+		if len(spec.Targets) == 0 {
+			return nil, fmt.Errorf("xray reality client requires at least 1 target")
 		}
-		host, portStr, err := net.SplitHostPort(spec.Targets[0].Address)
-		if err != nil {
-			return nil, fmt.Errorf("invalid next-hop address %q: %w", spec.Targets[0].Address, err)
+		tags := make([]string, 0, len(spec.Targets))
+		for i, target := range spec.Targets {
+			host, portStr, err := net.SplitHostPort(target.Address)
+			if err != nil {
+				return nil, fmt.Errorf("invalid next-hop address %q: %w", target.Address, err)
+			}
+			portNum, err := strconv.Atoi(portStr)
+			if err != nil || portNum <= 0 || portNum > 65535 {
+				return nil, fmt.Errorf("invalid next-hop port %q", portStr)
+			}
+			tag := fmt.Sprintf("proxy-%d", i)
+			tags = append(tags, tag)
+			outbounds = append(outbounds, map[string]any{
+				"tag": tag, "protocol": "vless",
+				"settings": map[string]any{
+					"address": host, "port": portNum, "id": t.RealityUserID,
+					"encryption": "none", "flow": "xtls-rprx-vision",
+				},
+				"streamSettings": map[string]any{
+					"network": "tcp", "security": "reality", "realitySettings": realityClient,
+				},
+			})
 		}
-		portNum, err := strconv.Atoi(portStr)
-		if err != nil || portNum <= 0 || portNum > 65535 {
-			return nil, fmt.Errorf("invalid next-hop port %q", portStr)
-		}
-		outbounds = append(outbounds, map[string]any{
-			"tag": "proxy", "protocol": "vless",
-			"settings": map[string]any{
-				"address": host, "port": portNum, "id": t.RealityUserID,
-				"encryption": "none", "flow": "xtls-rprx-vision",
-			},
-			"streamSettings": map[string]any{
-				"network": "tcp", "security": "reality", "realitySettings": realityClient,
-			},
-		})
-		rules = append(rules, map[string]any{"type": "field", "inboundTag": []string{"in"}, "outboundTag": "proxy"})
+		rules = append(rules, xrayInboundRoute("in", "proxy-", "upstreams", tags, spec.LoadBalance, &balancers))
 	}
 	if !isClient {
-		// Egress: forward authenticated VLESS streams to the configured backend target.
-		if len(spec.Targets) != 1 {
-			return nil, fmt.Errorf("xray reality egress requires exactly 1 backend target (got %d)", len(spec.Targets))
+		if len(spec.Targets) == 0 {
+			return nil, fmt.Errorf("xray reality egress requires at least 1 backend target")
 		}
-		outbounds = append(outbounds, map[string]any{
-			"tag": "direct", "protocol": "freedom",
-			"settings": map[string]any{
-				"redirect": spec.Targets[0].Address,
-				// Xray v26 freedom blocks private/loopback targets by default for proxy inbounds; the panel
-				// already enforces SSRF protection on the Master, so allow any admin-configured backend here.
-				"firewall": []any{map[string]any{"action": "allow"}},
-			},
-		})
-		rules = append(rules, map[string]any{"type": "field", "inboundTag": []string{"in"}, "outboundTag": "direct"})
+		tags := make([]string, 0, len(spec.Targets))
+		for i, target := range spec.Targets {
+			tag := fmt.Sprintf("direct-%d", i)
+			tags = append(tags, tag)
+			outbounds = append(outbounds, map[string]any{
+				"tag": tag, "protocol": "freedom",
+				"settings": map[string]any{
+					"redirect": target.Address,
+					// Xray v26 freedom blocks private/loopback targets by default for proxy inbounds; the panel
+					// already enforces SSRF protection on the Master, so allow any admin-configured backend here.
+					"firewall": []any{map[string]any{"action": "allow"}},
+				},
+			})
+		}
+		rules = append(rules, xrayInboundRoute("in", "direct-", "backends", tags, spec.LoadBalance, &balancers))
 	}
 
+	routing := map[string]any{"rules": rules}
+	if len(balancers) > 0 {
+		routing["balancers"] = balancers
+	}
 	root := map[string]any{
 		"log":   map[string]any{"loglevel": "warning"},
 		"stats": map[string]any{},
@@ -307,9 +320,28 @@ func buildXrayRealityConfig(spec protocol.RuleSpec, apiAddr string) ([]byte, err
 		},
 		"inbounds":  inbounds,
 		"outbounds": outbounds,
-		"routing":   map[string]any{"rules": rules},
+		"routing":   routing,
 	}
 	return json.MarshalIndent(root, "", "  ")
+}
+
+// xrayInboundRoute routes the "in" inbound either directly to the single outbound or through a routing
+// balancer across all `tags`. Xray balancer strategies supported here are "random" and "roundRobin";
+// the panel's weighted/least_rtt/failover modes fall back to roundRobin.
+func xrayInboundRoute(inTag, selectorPrefix, balancerTag string, tags []string, loadBalance string, balancers *[]any) map[string]any {
+	if len(tags) == 1 {
+		return map[string]any{"type": "field", "inboundTag": []string{inTag}, "outboundTag": tags[0]}
+	}
+	strategy := "roundRobin"
+	if loadBalance == "random" {
+		strategy = "random"
+	}
+	*balancers = append(*balancers, map[string]any{
+		"tag":      balancerTag,
+		"selector": []string{selectorPrefix},
+		"strategy": map[string]any{"type": strategy},
+	})
+	return map[string]any{"type": "field", "inboundTag": []string{inTag}, "balancerTag": balancerTag}
 }
 
 // reserveLocalTCPAddr grabs a free loopback port for the per-process Xray stats API.

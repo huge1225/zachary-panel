@@ -787,9 +787,6 @@ func (o *Orchestrator) CompileRuleGraph(rule *model.ForwardRule) ([]CompiledNode
 
 	var realityTarget, realityPriv, realityPub, realityShort, realityUser string
 	if line.Transport == "reality" {
-		if len(egressMembers) > 1 {
-			return nil, fmt.Errorf("REALITY 传输暂不支持多出口池（当前 %d 个出口节点），请仅保留 1 个出口", len(egressMembers))
-		}
 		rp, rErr := protocol.DeriveRealityParams(rule.TunnelSecret)
 		if rErr != nil {
 			return nil, fmt.Errorf("derive reality params: %w", rErr)
