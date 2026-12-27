@@ -578,13 +578,26 @@ export function usePanel() {
     bond_links: 4,
     proxy_protocol: 0,
     offpeak_multiplier: 0,
-    transport: 'tls' as 'raw' | 'tls' | 'ws' | 'wss' | 'quic' | 'custom',
+    transport: 'tls' as 'raw' | 'tls' | 'ws' | 'wss' | 'quic' | 'custom' | 'reality',
+    reality_target: '',
     engine: 'realm' as EngineType,
     billing_mode: 'one_way' as 'one_way' | 'two_way',
     rate_multiplier: 1.0,
     max_port_count: 50,
     port_range: '',
   })
+
+  // Selecting REALITY forces the xray engine and disables Mux/Bonding/PROXY-Protocol (unsupported).
+  watch(
+    () => lineForm.value.transport,
+    (t) => {
+      if (t === 'reality') {
+        lineForm.value.engine = 'xray'
+        lineForm.value.accel_mode = 'none'
+        lineForm.value.proxy_protocol = 0
+      }
+    },
+  )
 
   const lineHopIds = computed(() => parseAllowedIds(lineForm.value.hop_node_ids))
 
@@ -668,6 +681,7 @@ export function usePanel() {
       proxy_protocol: 0,
       offpeak_multiplier: 0,
       transport: 'tls',
+      reality_target: '',
       engine: 'realm',
       billing_mode: 'one_way',
       rate_multiplier: 1.0,
@@ -697,6 +711,7 @@ export function usePanel() {
       proxy_protocol: Number(line.proxy_protocol || 0),
       offpeak_multiplier: Number(line.offpeak_multiplier || 0),
       transport: line.transport || 'tls',
+      reality_target: line.reality_target || '',
       engine: line.engine,
       billing_mode: line.billing_mode || 'one_way',
       rate_multiplier: line.rate_multiplier,
@@ -2192,12 +2207,13 @@ export function usePanel() {
       egress_node_id: f.type === 'encrypt' ? Number(f.egress_node_id) || 0 : 0,
       egress_node_ids: f.type === 'encrypt' ? f.egress_node_ids.trim() : '',
       load_balance: f.load_balance || 'round_robin',
-      enable_mux: f.type === 'encrypt' && f.accel_mode === 'mux',
-      enable_bonding: f.type === 'encrypt' && f.accel_mode === 'bonding',
+      enable_mux: f.type === 'encrypt' && f.transport !== 'reality' && f.accel_mode === 'mux',
+      enable_bonding: f.type === 'encrypt' && f.transport !== 'reality' && f.accel_mode === 'bonding',
       bond_links: Math.max(2, Math.min(8, Math.round(Number(f.bond_links) || 4))),
-      proxy_protocol: Number(f.proxy_protocol || 0),
+      proxy_protocol: f.transport === 'reality' ? 0 : Number(f.proxy_protocol || 0),
       offpeak_multiplier: Math.max(0, Number(f.offpeak_multiplier) || 0),
       transport: f.type === 'encrypt' ? f.transport : 'raw',
+      reality_target: f.type === 'encrypt' && f.transport === 'reality' ? f.reality_target.trim() : '',
       engine: f.engine,
       billing_mode: f.billing_mode,
       rate_multiplier: Number(f.rate_multiplier) ?? 1,

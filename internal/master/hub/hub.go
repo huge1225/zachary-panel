@@ -336,7 +336,7 @@ func (h *AgentHub) handleRegister(sess *AgentSession, payloadBytes []byte) {
 	var cleanEngines []protocol.EngineType
 	for _, e := range reg.SupportedEngines {
 		switch e {
-		case protocol.EngineNative, protocol.EngineGost, protocol.EngineRealm, protocol.EngineNftables:
+		case protocol.EngineNative, protocol.EngineGost, protocol.EngineRealm, protocol.EngineNftables, protocol.EngineXray:
 			engStrs = append(engStrs, string(e))
 			cleanEngines = append(cleanEngines, e)
 		}
@@ -436,7 +436,7 @@ func (h *AgentHub) processAgentMessage(sess *AgentSession, raw []byte) {
 				var clean []protocol.EngineType
 				for _, e := range hb.SupportedEngines {
 					switch e {
-					case protocol.EngineNative, protocol.EngineGost, protocol.EngineRealm, protocol.EngineNftables:
+					case protocol.EngineNative, protocol.EngineGost, protocol.EngineRealm, protocol.EngineNftables, protocol.EngineXray:
 						clean = append(clean, e)
 					}
 				}

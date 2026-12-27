@@ -10,6 +10,7 @@ const (
 	EngineGost     EngineType = "gost"     // GOST v3 引擎驱动
 	EngineRealm    EngineType = "realm"    // Realm 高性能直转引擎驱动
 	EngineNftables EngineType = "nftables" // Linux 内核态 nftables 零拷贝驱动
+	EngineXray     EngineType = "xray"     // Xray-core 引擎驱动 (VLESS + REALITY 抗审查传输)
 )
 
 // RuleRole indicates how a node participates in a forwarding rule.
@@ -164,15 +165,21 @@ type TargetEndpoint struct {
 
 // TunnelConfig holds parameters for encrypted/dedicated tunnel transport between Ingress, Hop, and Egress.
 type TunnelConfig struct {
-	Transport     string `json:"transport"`               // "raw" | "tls" | "ws" | "wss" | "quic" | "custom" (底层统一走经校验的 TLS 加密)
-	SecretKey     string `json:"secret_key,omitempty"`    // 隧道握手机密令牌或预共享密钥
-	SNI           string `json:"sni,omitempty"`           // TLS 伪装域名
-	WSPath        string `json:"ws_path,omitempty"`       // WebSocket 路径
-	EnableMux     bool   `json:"enable_mux,omitempty"`    // 常驻连接池多路复用，消除新建连接握手延迟
+	Transport     string `json:"transport"`                // "raw" | "tls" | "ws" | "wss" | "quic" | "custom" (底层统一走经校验的 TLS 加密)
+	SecretKey     string `json:"secret_key,omitempty"`     // 隧道握手机密令牌或预共享密钥
+	SNI           string `json:"sni,omitempty"`            // TLS 伪装域名
+	WSPath        string `json:"ws_path,omitempty"`        // WebSocket 路径
+	EnableMux     bool   `json:"enable_mux,omitempty"`     // 常驻连接池多路复用，消除新建连接握手延迟
 	EnableBonding bool   `json:"enable_bonding,omitempty"` // 单连接多通道条带化带宽聚合
-	BondLinks     int    `json:"bond_links,omitempty"`    // 条带化并发通道数 (2..8，默认 4)
-	ProxyProto    int    `json:"proxy_proto,omitempty"`   // 0: 关闭, 1: v1, 2: v2
-	CertPEM       string `json:"cert_pem,omitempty"`      // 默认下一跳/出口节点隧道证书
+	BondLinks     int    `json:"bond_links,omitempty"`     // 条带化并发通道数 (2..8，默认 4)
+	ProxyProto    int    `json:"proxy_proto,omitempty"`    // 0: 关闭, 1: v1, 2: v2
+	CertPEM       string `json:"cert_pem,omitempty"`       // 默认下一跳/出口节点隧道证书
+	// REALITY (抗审查传输, xray 引擎) 参数
+	RealityTarget     string `json:"reality_target,omitempty"`      // 伪装目标站点域名 (SNI)
+	RealityPrivateKey string `json:"reality_private_key,omitempty"` // X25519 私钥 (base64url, 服务角色使用)
+	RealityPublicKey  string `json:"reality_public_key,omitempty"`  // X25519 公钥 (base64url, 客户端角色使用)
+	RealityShortID    string `json:"reality_short_id,omitempty"`    // REALITY shortId (hex)
+	RealityUserID     string `json:"reality_user_id,omitempty"`     // VLESS 用户 UUID
 }
 
 // RuleSpec describes a single runtime rule dispatched to an Agent (Relay, Ingress, Hop, or Egress).
@@ -255,4 +262,3 @@ type UpgradeAgentPayload struct {
 	BaseURL       string            `json:"base_url"`
 	SHA256ByArch  map[string]string `json:"sha256_by_arch,omitempty"`
 }
-

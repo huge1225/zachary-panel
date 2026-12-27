@@ -496,6 +496,7 @@ func (s *Server) handleDashboard(c *gin.Context) {
 			{"id": "gost", "name": "GOST v3 (多跳加密隧道)", "desc": "支持 TLS / WS / WSS / QUIC / KCP 多跳链路"},
 			{"id": "realm", "name": "Realm (极速轻量直转)", "desc": "Rust 编写的高性能低内存 TCP/UDP 转发引擎"},
 			{"id": "nftables", "name": "nftables (Linux 内核零拷贝)", "desc": "Linux 内核态 DNAT/SNAT 转发，极致吞吐零 CPU 开销"},
+			{"id": "xray", "name": "Xray (VLESS + REALITY 抗审查)", "desc": "借壳真实站点 TLS 1.3 握手，抗主动探测与 SNI 封锁"},
 		},
 	}
 
@@ -1655,7 +1656,7 @@ func clampRuleSpeedMbps(requested, ownerMax int, isAdmin bool) int {
 
 func validEngine(e protocol.EngineType) bool {
 	switch e {
-	case protocol.EngineNative, protocol.EngineGost, protocol.EngineRealm, protocol.EngineNftables:
+	case protocol.EngineNative, protocol.EngineGost, protocol.EngineRealm, protocol.EngineNftables, protocol.EngineXray:
 		return true
 	}
 	return false
@@ -4378,6 +4379,7 @@ func (s *Server) validateAndNormalizeLine(line *model.TunnelLine) error {
 		line.EnableBonding = false
 		line.BondLinks = 4
 		line.Transport = "raw"
+		line.RealityTarget = ""
 	} else {
 		// Encrypt tunnel: parse & normalize HopNodeIDs and EgressNodeIDs
 		hops, hErr := model.ParseHopNodeIDs(line.HopNodeIDs)
@@ -4451,6 +4453,23 @@ func (s *Server) validateAndNormalizeLine(line *model.TunnelLine) error {
 
 		switch line.Transport {
 		case "tls", "ws", "wss", "quic", "custom":
+		case "reality":
+			if line.Engine != protocol.EngineXray {
+				return fmt.Errorf("REALITY 传输需要将隧道引擎设置为 xray")
+			}
+			if line.EnableMux || line.EnableBonding {
+				return fmt.Errorf("REALITY 传输不支持 Mux / Bonding")
+			}
+			if line.ProxyProtocol > 0 {
+				return fmt.Errorf("REALITY 传输不支持 PROXY Protocol")
+			}
+			target := strings.TrimSpace(strings.ToLower(line.RealityTarget))
+			target = strings.TrimPrefix(target, "https://")
+			target = strings.TrimSuffix(target, "/")
+			if target == "" || len(target) > 253 || strings.ContainsAny(target, " /:\\") || !strings.Contains(target, ".") {
+				return fmt.Errorf("REALITY 需要填写有效的伪装目标站点域名（如 www.microsoft.com）")
+			}
+			line.RealityTarget = target
 		default:
 			return fmt.Errorf("加密隧道不支持传输方式 %q", line.Transport)
 		}
@@ -4458,6 +4477,9 @@ func (s *Server) validateAndNormalizeLine(line *model.TunnelLine) error {
 
 	if !validEngine(line.Engine) {
 		return fmt.Errorf("不支持的转发引擎")
+	}
+	if line.Engine == protocol.EngineXray && (line.Type != "encrypt" || line.Transport != "reality") {
+		return fmt.Errorf("xray 引擎目前仅支持 encrypt 隧道 + reality 传输")
 	}
 	if line.BillingMode != "one_way" && line.BillingMode != "two_way" {
 		return fmt.Errorf("无效的计费模式")
@@ -4762,6 +4784,7 @@ func (s *Server) handleAdminUpdateLine(c *gin.Context) {
 		ProxyProtocol     *int                `json:"proxy_protocol"`
 		OffPeakMultiplier *float64            `json:"offpeak_multiplier"`
 		Transport         string              `json:"transport"`
+		RealityTarget     *string             `json:"reality_target"`
 		Engine            protocol.EngineType `json:"engine"`
 		BillingMode       string              `json:"billing_mode"`
 		RateMultiplier    float64             `json:"rate_multiplier"`
@@ -4820,6 +4843,9 @@ func (s *Server) handleAdminUpdateLine(c *gin.Context) {
 			line.EgressNodeIDs = ""
 		}
 		line.Transport = req.Transport
+		if req.RealityTarget != nil {
+			line.RealityTarget = *req.RealityTarget
+		}
 	} else {
 		line.HopNodeIDs = ""
 		line.EgressNodeID = 0
@@ -6075,4 +6101,3 @@ func (s *Server) handleAdminBackupSQLite(c *gin.Context) {
 	c.Status(http.StatusOK)
 	_, _ = io.Copy(c.Writer, f)
 }
-

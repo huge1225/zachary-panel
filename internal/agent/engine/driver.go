@@ -73,7 +73,8 @@ func NewManager(stateDir string, policies ...security.Policy) (*Manager, error) 
 	}
 	gostDir := filepath.Join(stateDir, "gost")
 	realmDir := filepath.Join(stateDir, "realm")
-	for _, d := range []string{gostDir, realmDir} {
+	xrayDir := filepath.Join(stateDir, "xray")
+	for _, d := range []string{gostDir, realmDir, xrayDir} {
 		if err := security.EnsurePrivateDir(d); err != nil {
 			return nil, fmt.Errorf("state dir: %w", err)
 		}
@@ -98,6 +99,7 @@ func NewManager(stateDir string, policies ...security.Policy) (*Manager, error) 
 	m.RegisterDriver(NewGostEngine(gostDir, cert))
 	m.RegisterDriver(NewRealmEngine(realmDir))
 	m.RegisterDriver(NewNftablesEngine(pol))
+	m.RegisterDriver(NewXrayEngine(xrayDir))
 
 	return m, nil
 }
@@ -136,6 +138,7 @@ func (m *Manager) SupportedEngines() []protocol.EngineType {
 		protocol.EngineGost,
 		protocol.EngineRealm,
 		protocol.EngineNftables,
+		protocol.EngineXray,
 	}
 	for _, et := range order {
 		if d, ok := m.drivers[et]; ok && d.Available() {
@@ -148,12 +151,12 @@ func (m *Manager) SupportedEngines() []protocol.EngineType {
 // needsPinnedTargets reports whether an engine hands targets to an external program / kernel that would
 // re-resolve hostnames itself (bypassing the agent's anti-SSRF dial checks).
 func needsPinnedTargets(e protocol.EngineType) bool {
-	return e == protocol.EngineGost || e == protocol.EngineRealm || e == protocol.EngineNftables
+	return e == protocol.EngineGost || e == protocol.EngineRealm || e == protocol.EngineNftables || e == protocol.EngineXray
 }
 
 // supportsEncryptedTunnel reports whether an engine implements the authenticated + encrypted tunnel transport.
 func supportsEncryptedTunnel(e protocol.EngineType) bool {
-	return e == protocol.EngineNative || e == protocol.EngineGost
+	return e == protocol.EngineNative || e == protocol.EngineGost || e == protocol.EngineXray
 }
 
 // ApplyRule dispatches a RuleSpec to its designated EngineDriver.
