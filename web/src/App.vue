@@ -624,7 +624,7 @@ const {
             <div v-if="lineForm.type === 'encrypt' && lineForm.transport === 'reality'" style="margin-top: 10px; display: flex; flex-direction: column; gap: 6px;">
               <label class="form-label">REALITY 伪装目标站点域名</label>
               <input v-model="lineForm.reality_target" class="input" placeholder="例如 www.microsoft.com（需支持 TLS 1.3、同域、无跨域跳转）" />
-              <span style="font-size: 11.5px; color: var(--text-muted);">出口节点会真实连接该站点的 443 端口转发未认证流量；认证密钥由规则密钥自动派生，无需手填。REALITY 仅支持单出口 + TCP，不支持 Mux/Bonding/PROXY。</span>
+              <span style="font-size: 11.5px; color: var(--text-muted);">出口节点会真实连接该站点的 443 端口转发未认证流量；认证密钥由规则密钥自动派生，无需手填。REALITY 支持多出口/多目标（经 Xray routing balancer 分发）与多跳，但仅支持 TCP，不支持 Mux/Bonding/PROXY。</span>
             </div>
 
             <!-- 链式转发：有序中间跳点构建器 -->

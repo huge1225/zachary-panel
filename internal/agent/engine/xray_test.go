@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net"
 	"os/exec"
 	"strings"
@@ -120,6 +119,98 @@ func TestBuildXrayRealityConfigEgress(t *testing.T) {
 	}
 }
 
+func TestBuildXrayRealityConfigMultiTarget(t *testing.T) {
+	// Egress with two backend targets -> two freedom outbounds + routing balancer "backends".
+	eg := protocol.RuleSpec{
+		RuleID: 13, Role: protocol.RoleEgress, Protocol: "tcp", ListenHost: "0.0.0.0", ListenPort: 24445,
+		Targets:     []protocol.TargetEndpoint{{Address: "198.51.100.7:443"}, {Address: "198.51.100.8:443"}},
+		LoadBalance: "random", Tunnel: xrayTestTunnel(),
+	}
+	raw, err := buildXrayRealityConfig(eg, "127.0.0.1:25002")
+	if err != nil {
+		t.Fatalf("build egress multi: %v", err)
+	}
+	var cfg struct {
+		Outbounds []struct {
+			Tag      string `json:"tag"`
+			Protocol string `json:"protocol"`
+			Settings struct {
+				Redirect string `json:"redirect"`
+			} `json:"settings"`
+		} `json:"outbounds"`
+		Routing struct {
+			Rules []struct {
+				InboundTag  []string `json:"inboundTag"`
+				OutboundTag string   `json:"outboundTag"`
+				BalancerTag string   `json:"balancerTag"`
+			} `json:"rules"`
+			Balancers []struct {
+				Tag      string   `json:"tag"`
+				Selector []string `json:"selector"`
+				Strategy struct {
+					Type string `json:"type"`
+				} `json:"strategy"`
+			} `json:"balancers"`
+		} `json:"routing"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatalf("invalid json: %v", err)
+	}
+	if len(cfg.Outbounds) != 2 || cfg.Outbounds[0].Tag != "direct-0" || cfg.Outbounds[1].Tag != "direct-1" ||
+		cfg.Outbounds[0].Settings.Redirect != "198.51.100.7:443" || cfg.Outbounds[1].Settings.Redirect != "198.51.100.8:443" {
+		t.Fatalf("unexpected multi egress outbounds: %+v", cfg.Outbounds)
+	}
+	if len(cfg.Routing.Balancers) != 1 || cfg.Routing.Balancers[0].Tag != "backends" ||
+		len(cfg.Routing.Balancers[0].Selector) != 1 || cfg.Routing.Balancers[0].Selector[0] != "direct-" ||
+		cfg.Routing.Balancers[0].Strategy.Type != "random" {
+		t.Fatalf("unexpected egress balancer: %+v", cfg.Routing.Balancers)
+	}
+	hasBalancerRule := false
+	for _, r := range cfg.Routing.Rules {
+		if len(r.InboundTag) == 1 && r.InboundTag[0] == "in" && r.BalancerTag == "backends" {
+			hasBalancerRule = true
+		}
+	}
+	if !hasBalancerRule {
+		t.Fatalf("missing in->backends balancer rule: %+v", cfg.Routing.Rules)
+	}
+
+	// Ingress with two next-hop egress nodes -> two vless outbounds + routing balancer "upstreams".
+	in := protocol.RuleSpec{
+		RuleID: 13, Role: protocol.RoleIngress, Protocol: "tcp", ListenHost: "0.0.0.0", ListenPort: 24446,
+		Targets:     []protocol.TargetEndpoint{{Address: "203.0.113.9:8443"}, {Address: "203.0.113.10:8443"}},
+		LoadBalance: "round_robin", Tunnel: xrayTestTunnel(),
+	}
+	rawIn, err := buildXrayRealityConfig(in, "127.0.0.1:25003")
+	if err != nil {
+		t.Fatalf("build ingress multi: %v", err)
+	}
+	var cfgIn struct {
+		Outbounds []struct {
+			Tag      string `json:"tag"`
+			Settings struct {
+				Port int `json:"port"`
+			} `json:"settings"`
+		} `json:"outbounds"`
+		Routing struct {
+			Balancers []struct {
+				Tag      string   `json:"tag"`
+				Selector []string `json:"selector"`
+			} `json:"balancers"`
+		} `json:"routing"`
+	}
+	if err := json.Unmarshal(rawIn, &cfgIn); err != nil {
+		t.Fatalf("invalid json: %v", err)
+	}
+	if len(cfgIn.Outbounds) != 2 || cfgIn.Outbounds[0].Tag != "proxy-0" || cfgIn.Outbounds[1].Tag != "proxy-1" {
+		t.Fatalf("unexpected multi ingress outbounds: %+v", cfgIn.Outbounds)
+	}
+	if len(cfgIn.Routing.Balancers) != 1 || cfgIn.Routing.Balancers[0].Tag != "upstreams" ||
+		len(cfgIn.Routing.Balancers[0].Selector) != 1 || cfgIn.Routing.Balancers[0].Selector[0] != "proxy-" {
+		t.Fatalf("unexpected ingress balancer: %+v", cfgIn.Routing.Balancers)
+	}
+}
+
 func TestXrayApplyRuleValidation(t *testing.T) {
 	eng := NewXrayEngine(t.TempDir())
 	if !eng.Available() {
@@ -137,9 +228,9 @@ func TestXrayApplyRuleValidation(t *testing.T) {
 		{"missing target site", func(s *protocol.RuleSpec) { s.Tunnel.RealityTarget = "" }, "incomplete"},
 		{"missing public key", func(s *protocol.RuleSpec) { s.Tunnel.RealityPublicKey = "" }, "public key"},
 		{"udp unsupported", func(s *protocol.RuleSpec) { s.Protocol = "udp" }, "tcp"},
-		{"multi next-hop", func(s *protocol.RuleSpec) {
-			s.Targets = append(s.Targets, protocol.TargetEndpoint{Address: "127.0.0.1:24502"})
-		}, "exactly 1 target"},
+		{"no next-hop", func(s *protocol.RuleSpec) {
+			s.Targets = nil
+		}, "at least 1 target"},
 		{"unsupported role", func(s *protocol.RuleSpec) { s.Role = protocol.RoleRelay }, "role"},
 	}
 	for _, tc := range cases {
@@ -172,86 +263,114 @@ func TestXrayRealityEndToEnd(t *testing.T) {
 	if _, err := exec.LookPath("xray"); err != nil {
 		t.Skip("xray binary not in PATH; skipping reality end-to-end test")
 	}
-	// Local echo backend
-	echoLn, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer echoLn.Close()
-	go func() {
-		for {
-			c, err := echoLn.Accept()
-			if err != nil {
-				return
-			}
-			go func(conn net.Conn) {
-				defer conn.Close()
-				_, _ = io.Copy(conn, conn)
-			}(c)
+	// Two local echo backends that tag responses with "a:" / "b:".
+	startEcho := func(prefix string) string {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
 		}
-	}()
+		t.Cleanup(func() { _ = ln.Close() })
+		go func() {
+			for {
+				c, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				go func(conn net.Conn) {
+					defer conn.Close()
+					buf := make([]byte, 4096)
+					for {
+						n, err := conn.Read(buf)
+						if n > 0 {
+							_, _ = conn.Write(append([]byte(prefix), buf[:n]...))
+						}
+						if err != nil {
+							return
+						}
+					}
+				}(c)
+			}
+		}()
+		return ln.Addr().String()
+	}
+	backendA, backendB := startEcho("a:"), startEcho("b:")
 
-	egress := NewXrayEngine(t.TempDir())
+	egress1 := NewXrayEngine(t.TempDir())
+	egress2 := NewXrayEngine(t.TempDir())
 	ingress := NewXrayEngine(t.TempDir())
-	defer egress.Close()
+	defer egress1.Close()
+	defer egress2.Close()
 	defer ingress.Close()
 	ctx := context.Background()
-
-	egPort := pickFreeTestPort(t)
-	inPort := pickFreeTestPort(t)
 	tun := xrayTestTunnel()
-	if err := egress.ApplyRule(ctx, protocol.RuleSpec{
-		RuleID: 31, Role: protocol.RoleEgress, Protocol: "tcp", ListenHost: "127.0.0.1", ListenPort: egPort,
-		Targets: []protocol.TargetEndpoint{{Address: echoLn.Addr().String()}}, Tunnel: tun,
+
+	// Two egress nodes, each with a single backend; ingress load-balances across both egress nodes.
+	eg1Port, eg2Port, inPort := pickFreeTestPort(t), pickFreeTestPort(t), pickFreeTestPort(t)
+	if err := egress1.ApplyRule(ctx, protocol.RuleSpec{
+		RuleID: 31, Role: protocol.RoleEgress, Protocol: "tcp", ListenHost: "127.0.0.1", ListenPort: eg1Port,
+		Targets: []protocol.TargetEndpoint{{Address: backendA}}, Tunnel: tun,
 	}); err != nil {
-		t.Fatalf("apply egress: %v", err)
+		t.Fatalf("apply egress1: %v", err)
+	}
+	if err := egress2.ApplyRule(ctx, protocol.RuleSpec{
+		RuleID: 31, Role: protocol.RoleEgress, Protocol: "tcp", ListenHost: "127.0.0.1", ListenPort: eg2Port,
+		Targets: []protocol.TargetEndpoint{{Address: backendB}}, Tunnel: tun,
+	}); err != nil {
+		t.Fatalf("apply egress2: %v", err)
 	}
 	if err := ingress.ApplyRule(ctx, protocol.RuleSpec{
 		RuleID: 31, Role: protocol.RoleIngress, Protocol: "tcp", ListenHost: "127.0.0.1", ListenPort: inPort,
-		Targets: []protocol.TargetEndpoint{{Address: fmt.Sprintf("127.0.0.1:%d", egPort)}}, Tunnel: tun,
+		Targets: []protocol.TargetEndpoint{
+			{Address: fmt.Sprintf("127.0.0.1:%d", eg1Port)},
+			{Address: fmt.Sprintf("127.0.0.1:%d", eg2Port)},
+		},
+		LoadBalance: "round_robin", Tunnel: tun,
 	}); err != nil {
 		t.Fatalf("apply ingress: %v", err)
 	}
 
-	payload := []byte("reality-e2e-echo-payload")
-	var got []byte
+	payload := "reality-e2e-echo"
 	deadline := time.Now().Add(25 * time.Second)
-	for {
+	seen := map[string]bool{}
+	okCount := 0
+	for okCount < 4 {
 		c, dErr := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", inPort), 2*time.Second)
 		if dErr == nil {
-			_ = c.SetDeadline(time.Now().Add(3 * time.Second))
-			_, _ = c.Write(payload)
-			buf := make([]byte, len(payload))
-			n, rErr := io.ReadFull(c, buf)
+			_ = c.SetDeadline(time.Now().Add(4 * time.Second))
+			_, _ = c.Write([]byte(payload))
+			buf := make([]byte, 64)
+			n, rErr := c.Read(buf)
 			_ = c.Close()
-			if rErr == nil && n == len(payload) {
-				got = buf
-				break
+			if rErr == nil && n > 2 && string(buf[2:n]) == payload {
+				seen[string(buf[:2])] = true
+				okCount++
+				continue
 			}
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("reality tunnel did not echo in time (last dial err=%v)", dErr)
+			t.Fatalf("reality tunnel did not answer via both egress nodes in time (seen=%v, ok=%d)", seen, okCount)
 		}
-		time.Sleep(250 * time.Millisecond)
+		time.Sleep(300 * time.Millisecond)
 	}
-	if string(got) != string(payload) {
-		t.Fatalf("echo mismatch: %q", got)
+	if !seen["a:"] || !seen["b:"] {
+		t.Fatalf("expected round-robin across both egress nodes, got prefixes %v", seen)
 	}
 
-	// Stats API requires the process to have observed the bytes; poll briefly.
+	// Stats API counters on ingress and at least one egress must be > 0.
 	var up, down int64
-	for i := 0; i < 20 && up == 0; i++ {
+	for i := 0; i < 30 && up == 0; i++ {
 		time.Sleep(150 * time.Millisecond)
 		up, down = sumXrayDeltas(ingress.CollectDeltas())
 	}
 	if up == 0 || down == 0 {
 		t.Fatalf("expected ingress byte counters > 0, got up=%d down=%d", up, down)
 	}
-	// Egress must report traffic as well.
 	var egUp int64
-	for i := 0; i < 20 && egUp == 0; i++ {
+	for i := 0; i < 30 && egUp == 0; i++ {
 		time.Sleep(150 * time.Millisecond)
-		egUp, _ = sumXrayDeltas(egress.CollectDeltas())
+		a, _ := sumXrayDeltas(egress1.CollectDeltas())
+		b, _ := sumXrayDeltas(egress2.CollectDeltas())
+		egUp = a + b
 	}
 	if egUp == 0 {
 		t.Fatal("expected egress byte counters > 0")
@@ -267,7 +386,6 @@ func sumXrayDeltas(list []protocol.RuleTrafficDelta) (up, down int64) {
 	}
 	return up, down
 }
-
 
 func TestManagerKeepsXrayEngineForRealityRules(t *testing.T) {
 	if _, err := exec.LookPath("xray"); err != nil {

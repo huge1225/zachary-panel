@@ -10,8 +10,21 @@ COPY pkg/ ./pkg/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/nexus-agent ./cmd/agent
 
 FROM alpine:3.20
+ARG TARGETARCH
+ARG XRAY_VERSION=26.12.22
 # nftables 引擎需要 nft；需配合 --net=host --cap-add=NET_ADMIN 运行
-RUN apk add --no-cache ca-certificates tzdata nftables && mkdir -p -m 0700 /var/lib/nexus-agent
+# xray 二进制供 VLESS+REALITY 引擎使用（不支持架构会直接构建失败）
+RUN apk add --no-cache ca-certificates tzdata nftables curl unzip && \
+    case "${TARGETARCH:-amd64}" in \
+      amd64) xray_arch=64 ;; \
+      arm64) xray_arch=arm64-v8a ;; \
+      *) echo "unsupported TARGETARCH for xray: $TARGETARCH" >&2; exit 1 ;; \
+    esac && \
+    curl -fsSL --retry 3 "https://github.com/XTLS/Xray-core/releases/download/v${XRAY_VERSION}/Xray-linux-${xray_arch}.zip" -o /tmp/xray.zip && \
+    unzip -q /tmp/xray.zip xray -d /tmp/xray && \
+    install -m 0755 /tmp/xray/xray /usr/local/bin/xray && \
+    rm -rf /tmp/xray /tmp/xray.zip && \
+    mkdir -p -m 0700 /var/lib/nexus-agent
 COPY --from=builder /out/nexus-agent /usr/local/bin/nexus-agent
 ENV NEXUS_STATE_DIR=/var/lib/nexus-agent
 VOLUME ["/var/lib/nexus-agent"]

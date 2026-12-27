@@ -265,7 +265,7 @@ func TestCompileRuleGraphRealityTunnel(t *testing.T) {
 		}
 	}
 
-	// Two egress members are rejected for REALITY in this phase.
+	// Two egress members are supported (ingress uses an Xray routing balancer across both egress nodes).
 	eg2 := mkNode("r-eg2", "203.0.113.33")
 	line2 := line
 	line2.ID = 0
@@ -287,7 +287,24 @@ func TestCompileRuleGraphRealityTunnel(t *testing.T) {
 	if err := db.Create(&rule2).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := o.CompileRuleGraph(&rule2); err == nil || !strings.Contains(err.Error(), "多出口") {
-		t.Fatalf("expected multi-egress rejection, got %v", err)
+	multiSpecs, err := o.CompileRuleGraph(&rule2)
+	if err != nil {
+		t.Fatalf("multi-egress reality compile failed: %v", err)
+	}
+	// Two egress members + one ingress => 3 specs, all on xray with identical derived reality credentials.
+	if len(multiSpecs) != 3 {
+		t.Fatalf("multi-egress specs = %d, want 3", len(multiSpecs))
+	}
+	seenEgress := 0
+	for _, sp := range multiSpecs {
+		if sp.Spec.Engine != protocol.EngineXray {
+			t.Fatalf("multi-egress spec engine = %s, want xray", sp.Spec.Engine)
+		}
+		if sp.Spec.Role == protocol.RoleEgress {
+			seenEgress++
+		}
+	}
+	if seenEgress != 2 {
+		t.Fatalf("egress specs = %d, want 2", seenEgress)
 	}
 }
