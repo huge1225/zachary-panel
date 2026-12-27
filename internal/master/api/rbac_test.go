@@ -8,6 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"golang.org/x/time/rate"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -25,6 +28,9 @@ func setupTestServer(t *testing.T) (*gin.Engine, func()) {
 func setupTestServerWithDB(t *testing.T) (*gin.Engine, *gorm.DB, func()) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
+	// Package-level keyed limiters are shared across tests in this process; reset so a heavy earlier
+	// test cannot exhaust the burst budget for the same seeded user id in later tests.
+	ruleMutationLimiter = newKeyedLimiter(rate.Every(2*time.Second), 20)
 
 	// Demo seed data (users / nodes / tunnels) is opt-in; credentials come from env in tests.
 	t.Setenv("NEXUS_SEED_DEMO", "true")
